@@ -1,0 +1,126 @@
+Appendix A: Mathematics
+
+Quantum Kernel / QSVM Mathematics:
+
+Feature Map (ZZFeatureMap with Entanglement):
+
+The functioning of the QSVM can be split into two parts: quantum feature processing, and a classical SVM model. The quantum feature map encodes classical data into an entangled quantum state. For input x = (x₁, x₂, ..., xₙ), each layer of the ZZ feature map applies:
+
+  • Hadamard gates on all qubits: H⊗ⁿ
+  • Single-qubit Z rotations: R_Z(2xᵢ) on qubit i
+  • Two-qubit entangling ZZ gates between adjacent qubits:
+        ZZ(xᵢ, xⱼ) = CNOT · R_Z(2xᵢxⱼ) · CNOT
+
+The entangling gates are essential for quantum advantage, but without them the quantum kernel can be efficiently simulated classically. This project chose to utilize them to aid the predictional power. The ZZ gates encode correlations between features (e.g., how two price values relate to each other), which creates states that cannot be represented as simple tensor products.
+
+The full feature map applies 2 layers, creating a highly entangled state |φ(x)⟩ in a 2ⁿ-dimensional Hilbert space that captures both individual feature values and their pairwise correlations.
+
+Kernel Evaluation:
+
+The quantum kernel measures the similarity between two data points as the squared overlap of their quantum states:
+  k(x, x') = |⟨φ(x)|φ(x')⟩|² = |⟨0...0|U_φ(x)† U_φ(x')|0...0⟩|²
+
+This is computed by preparing |φ(x)⟩, applying the adjoint circuit U_φ(x')†, and measuring the probability of returning to the |0...0⟩ state.
+
+Quantum circuit simulation is performed on GPU using PennyLane's lightning.gpu backend, which uses NVIDIA cuQuantum for efficient state vector simulation. For n qubits, this requires storing a complex vector of size 2ⁿ in GPU memory.
+
+SVM Decision Function (Classical):
+
+Once the kernel matrix is computed, we go back into the classical world by letting a SVM find the optimal hyperplane:
+  f(x) = sign( Σᵢ αᵢ yᵢ k(xᵢ, x) + b )
+
+where xᵢ are support vectors, yᵢ ∈ {-1, 1} are class labels (down vs. up move), αᵢ are learned dual weights, and b is the bias term. The SVM optimization is performed classically using scikit-learn.
+
+Nyström Approximation:
+
+For n training samples, computing the full kernel matrix K requires n² kernel evaluations. The Nyström method approximates K using m << n "landmark" samples:
+  • Select m landmark indices L = {l₁, l₂, ..., lₘ} randomly from training data
+  • Compute K_mm: the m × m kernel matrix between landmarks
+  • Compute K_nm: the n × m kernel matrix from all samples to landmarks
+
+Approximate:
+  K ≈ K_nm × K_mm⁻¹ × K_nmᵀ
+
+Complexity analysis:
+  • Full kernel: O(n²) evaluations
+  • Nyström: O(m² + n×m) evaluations
+
+For n = 2,000 and m = 200: reduces from 4,000,000 to ~420,000 (10× speedup).
+
+The approximation works because kernel matrices typically have low effective rank—the eigenvalue spectrum decays rapidly, so most information is captured by a relatively small number of principal components. The landmarks serve as a compressed representation of the full kernel structure.
+
+
+Linear Regression Mathematics:
+
+The linear regression algorithm relies on two core statistical metrics: slope (m) and Coefficient of Determination (R²).
+
+The slope indicates the direction and magnitude of the trend, calculated as:
+  m = Σᵢ (xᵢ − xˉ)(yᵢ − yˉ) / Σᵢ (xᵢ − xˉ)²
+
+This defines the best-fit line fᵢ = m xᵢ + b, where the intercept is
+  b = yˉ − m xˉ
+
+The R² value indicates the reliability of that trend (how good the fit is), calculated as:
+  R² = 1 − (SS_res / SS_tot)
+
+where
+  SS_res = Σᵢ (yᵢ − fᵢ)²
+  SS_tot = Σᵢ (yᵢ − yˉ)²
+
+Linear Regression Variable Definitions:
+  y_i — Actual observed value at data point i.
+  f_i​ — Predicted value (from the regression line) at point i.
+  yˉ​ — Mean (average) of all observed y values.
+
+Linear Regression Optimization Methodology:
+
+To derive the optimal parameters, a specialized backtesting script (`bt/optimize_params.py`) was developed. This script performs a brute-force analysis of a segment of historical price data:
+  • The historical price series is segmented into sliding windows of length N=5, and the slope and R² are calculated.
+  • Each data point is labeled as a 'Win' (1) or 'Loss' (0) based on the price change over the subsequent 30 seconds.
+  • Breadth-first analysis is performed, with each bin being divided into 10 sub-bins and the 3 best sub-bins being chosen for further analysis in a 3-layer process. Then, adjacent profitable bins are merged.
+
+The R² threshold is then iteratively tested from 0.0 to 0.9 to identify the cutoff that maximizes the Win Rate of the selected bins. The selected threshold for this experiment is R² > 0.7.
+
+To help with selecting more profitable bins, the delta is required to be over 5% to constitute a win. Therefore, the delivered win rates are 5-8% lower than what they would be when backtesting or live trading.
+
+
+LSTM Mathematics:
+
+The LSTM model relies on two core components: gating mechanisms that control information flow, and the cell state which carries long-term memory.
+
+The gates determine what information to keep, update, or discard, and can be represented as such:
+
+  Forget gate:
+    f_t  = σ(W_f x_t + U_f h_{t-1} + b_f)
+
+  Input gate:
+    i_t  = σ(W_i x_t + U_i h_{t-1} + b_i)
+
+  Candidate cell update:
+    c~_t = tanh(W_c x_t + U_c h_{t-1} + b_c)
+
+  Output gate:
+    o_t  = σ(W_o x_t + U_o h_{t-1} + b_o)
+
+The cell state can be mathematically represented as such:
+  c_t = f_t ⊙ c_{t-1} + i_t ⊙ c~_t
+
+The hidden state, or the output, is the short-term, exposed memory used for predictions:
+  h_t = o_t ⊙ tanh(c_t)
+
+LSTM Variable Definitions:
+  x_t      — Input vector at time step t.
+  h_{t-1}​ — Previous hidden state (short-term memory).
+  c_{t-1}​ — Previous cell state (long-term memory).
+  f_t      — Forget gate activation (controls what to erase).
+  i_t​     — Input gate activation (controls what to add).
+  c~_t     — Candidate cell-state update.
+  o_t​     — Output gate activation (controls exposure of memory).
+  c_t​     — Updated cell state.
+  h_t      — Updated hidden state (model output at time t).
+  W_*​     — Weight matrices applied to the input x_t.
+  U_*      — Weight matrices applied to the previous hidden state h_{t-1}.
+  b_*​     — Bias vectors for each gate.
+  σ        — Sigmoid activation function.
+  tanh     — Hyperbolic tangent activation.
+  ⊙        — Element-wise (Hadamard) product.

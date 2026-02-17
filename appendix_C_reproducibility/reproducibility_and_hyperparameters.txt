@@ -1,0 +1,77 @@
+### Reproducibility
+
+All experiments were conducted using Python 3.13 with the following key dependencies: PennyLane (quantum circuit simulation), scikit-learn (classical SVM and preprocessing), PyTorch (LSTM and GRU training), and NumPy/Pandas (data manipulation). Quantum kernel evaluations used PennyLane's default.qubit simulator with 6-qubit ZZFeatureMap circuits. All stochastic processes (random number generation, model initialization, bootstrap sampling) were seeded with a fixed random seed of 42 to ensure deterministic reproduction.
+
+The full codebase, including preprocessing, model training, backtesting, and statistical analysis, is organized as follows:
+
+* preprocessing.py — Data loading, feature extraction (10 features), PCA reduction to 6 components, sliding window construction, and class rebalancing.  
+* models.py — LSTM and Linear Regression model definitions and training routines.  
+* qsvm.py — QSVM implementation with fidelity-based quantum kernel and Nyström approximation.  
+* eqsvm.py — Ensemble QSVM (bagging over 50 bootstrap QSVMs).  
+* gru\_distillation.py — GRU student model trained via knowledge distillation on EQSVM soft labels.  
+* backtesting.py — Vectorized trade simulation engine, performance metrics (Sharpe, Sortino, Calmar, profit factor), and statistical tests (two-proportion z-test, Cohen's h, bootstrap confidence intervals).  
+* experiment.py — End-to-end experiment runner with model loading, inference, threshold tuning, and results generation.  
+* tests/ — Unit test suite (237 tests) covering preprocessing, models, QSVM kernels, and backtesting functions.
+
+Trained model weights are stored in models/ (.pkl for sklearn models, .pt for PyTorch models). The dataset consists of BTC/USDT 1-minute OHLCV bars stored in data/BTC\_USD\_1m.csv. The compute\_extended\_metrics\_report.py script reproduces Table 3 risk-adjusted metrics analytically from the paper's reported results.
+
+### Hyperparameters Table
+
+| Parameter | Value | Description |
+| :---- | :---- | :---- |
+| **Data** |  |  |
+| Dataset | BTC/USDT 1-min OHLCV | Binance via ccxt API |
+| Training period | 01/01/2024 – 12/30/2024 | Temporal split (70%) |
+| Testing period | 01/01/2025 – 12/30/2025 | Temporal split (30%) |
+| Features | 10 (OHLCV \+ 5 technical) | Log Returns, RSI, Volatility, VWAP Dist., BB Width |
+| PCA components | 6 | Dimensionality reduction for quantum encoding |
+| Sequence length | 60 bars | Sliding window for time-series models |
+| Label threshold | 3% TP / 3% SL | Bi-directional labeling with 50-bar lookahead |
+| Class balance | 50/50 | Random undersampling of majority class |
+| **Trading** |  |  |
+| Take Profit | 3% | Fixed symmetric exit |
+| Stop Loss | 3% | Fixed symmetric exit |
+| Position size | 1 unit | Constant per trade |
+| Random signal prob. | 5% | Baseline buy/sell probability |
+| **LSTM** |  |  |
+| Hidden size | 128 | Per layer |
+| Layers | 3 | Stacked LSTM |
+| Dropout | 0.3 | Between layers |
+| Batch size | 256 | Mini-batch training |
+| Epochs | 50 | With early stopping (patience=3) |
+| Optimizer | Adam (lr=0.001) |  |
+| **SVM** |  |  |
+| Kernel | RBF | scikit-learn SVC |
+| C | 1.0 | Regularization parameter |
+| Gamma | scale | 1 / (n\_features × var) |
+| Class weight | balanced | Inverse frequency weighting |
+| Training samples | 500 | Limited for O(n²) cost |
+| **QSVM** |  |  |
+| Qubits | 6 | Matches PCA components |
+| Feature map | ZZ with entanglement | PennyLane default.qubit simulator |
+| Feature map layers | 2 | Repetitions of H-RZ-ZZ block |
+| Single-qubit gates | H \+ RZ(2xᵢ) | Hadamard then phase encoding |
+| Entangling gates | CNOT-RZ(2(π−xᵢ)(π−xⱼ))-CNOT | All-to-all ZZ connectivity |
+| Quantum encoding | Clip to \[−3, 3\] → map to \[0, π\] | Angle encoding for RZ rotations |
+| C | 1.0 | SVC regularization parameter |
+| Training samples | 500 | Limited for O(n²) cost |
+| Nyström subsample | Every 4th sample | Kernel approximation |
+| Max support vectors | 50 | Capped for efficiency |
+| **EQSVM** |  |  |
+| Ensemble size | 50 QSVMs | Sequential bootstrap training |
+| Bootstrap sample size | 100 | Per ensemble member |
+| C | 1.0 | SVC regularization (per member) |
+| Aggregation | Majority voting | Voter-based confidence scoring |
+| **QSVM/GRU** |  |  |
+| Hidden size | 64 | Per layer |
+| Layers | 2 | Stacked GRU |
+| Dropout | 0.2 | Between GRU layers |
+| Batch size | 128 | Mini-batch training |
+| Epochs | 5 | With early stopping (patience=2) |
+| Optimizer | Adam (lr=0.001) |  |
+| Loss function | MSE | Regression on soft labels |
+| Distillation target | EQSVM soft labels | Voter confidence scores \[0, 1\] |
+| **Reproducibility** |  |  |
+| Random seed | 42 | All stochastic processes |
+
+### 
