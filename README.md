@@ -179,18 +179,4 @@ All experiments use a fixed random seed of 42 for:
 
 Quantum kernel evaluations use PennyLane's `default.qubit` simulator (classical simulation, not actual quantum hardware).
 
-## Citation
 
-If you use this code in your research, please cite:
-
-```
-[Paper citation to be added upon publication]
-```
-
-## License
-
-[License to be determined]
-
-## Contact
-
-[Contact information to be added]
